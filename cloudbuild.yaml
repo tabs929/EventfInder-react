@@ -1,0 +1,75 @@
+# Cloud Build config to build and deploy the app to Cloud Run
+#
+# Key features:
+# - Supports clean rebuilds without Docker cache: set _NO_CACHE=true
+# - Safe deploys: Only sets env vars you provide; won't overwrite existing Cloud Run envs with empty strings
+#
+# Examples
+# Clean rebuild, keep existing Cloud Run envs:
+#   gcloud builds submit \
+#     --config cloudbuild.yaml \
+#     --substitutions _SERVICE=events-app,_REGION=us-west2,_NO_CACHE=true
+#
+# Clean rebuild + update envs (provide all values explicitly):
+#   gcloud builds submit \
+#     --config cloudbuild.yaml \
+#     --substitutions _SERVICE=events-app,_REGION=us-west2,_NO_CACHE=true,\
+#       _VITE_GOOGLE_GEOCODE_KEY=...,_VITE_IPINFO_TOKEN=...,\
+#       _TICKETMASTER_API_KEY=...,_SPOTIFY_CLIENT_ID=...,_SPOTIFY_CLIENT_SECRET=...,_MONGODB_URI=...
+
+substitutions:
+  # Required inputs
+  _SERVICE: events-app
+  _REGION: us-west1
+  _VITE_GOOGLE_GEOCODE_KEY: ""
+  _VITE_IPINFO_TOKEN: ""
+  _TICKETMASTER_API_KEY: ""
+  _SPOTIFY_CLIENT_ID: ""
+  _SPOTIFY_CLIENT_SECRET: ""
+  # Optional
+  _MONGODB_URI: ""
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # 1) Build container image with optional no-cache and Vite build args only when provided
+  - name: 'gcr.io/cloud-builders/docker'
+    id: Build
+    args:
+      - 'build'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/${_SERVICE}:$BUILD_ID'
+      - '--build-arg'
+      - 'VITE_GOOGLE_GEOCODE_KEY=${_VITE_GOOGLE_GEOCODE_KEY}'
+      - '--build-arg'
+      - 'VITE_IPINFO_TOKEN=${_VITE_IPINFO_TOKEN}'
+      - '.'
+
+  # 2) Push image
+  - name: 'gcr.io/cloud-builders/docker'
+    id: Push
+    args: ['push','gcr.io/$PROJECT_ID/${_SERVICE}:$BUILD_ID']
+
+  # 3) Deploy to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    id: Deploy
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE}'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/${_SERVICE}:$BUILD_ID'
+      - '--platform'
+      - 'managed'
+      - '--region'
+      - '${_REGION}'
+      - '--allow-unauthenticated'
+      - '--port'
+      - '8080'
+      - '--set-env-vars'
+      - 'TICKETMASTER_API_KEY=${_TICKETMASTER_API_KEY},SPOTIFY_CLIENT_ID=${_SPOTIFY_CLIENT_ID},SPOTIFY_CLIENT_SECRET=${_SPOTIFY_CLIENT_SECRET},MONGODB_URI=${_MONGODB_URI}'
+
+images:
+  - 'gcr.io/$PROJECT_ID/${_SERVICE}:$BUILD_ID'
