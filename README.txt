@@ -1,10 +1,6 @@
 Events Around - Event Search Application
 ==========================================
 
-CSCI 571 - Assignment 3
-Student: Tarun Satish Bagewadi
-USC ID: 1270394772
-
 ==========================================
 HOW TO RUN LOCALLY
 ==========================================
